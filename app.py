@@ -1,7 +1,10 @@
+import os
 from typing import List, Literal, Optional
 from fastapi import FastAPI, HTTPException, Query, status
 from pydantic import BaseModel
 import uvicorn
+
+APP_ENV = os.getenv("APP_ENV", "development")
 
 app = FastAPI(title="Task Tracker API", description="In-memory Task Tracker built with FastAPI")
 
@@ -21,6 +24,16 @@ class TaskStatusUpdate(BaseModel):
 
 # In-memory storage using a Python list
 tasks: List[Task] = []
+
+
+@app.get("/")
+def root():
+    return {"message": "Task Tracker API is running", "environment": APP_ENV, "docs": "/docs"}
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
 
 
 @app.post("/tasks", response_model=Task, status_code=status.HTTP_201_CREATED)
@@ -66,4 +79,5 @@ def update_task_status(task_id: int, status_update: TaskStatusUpdate):
 
 
 if __name__ == "__main__":
-    uvicorn.run("Q1:app", host="127.0.0.1", port=8000, reload=True)
+    port = int(os.getenv("PORT", "8000"))
+    uvicorn.run("app:app", host="0.0.0.0", port=port)

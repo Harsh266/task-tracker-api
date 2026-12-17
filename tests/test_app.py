@@ -13,6 +13,13 @@ def clear_tasks():
     tasks.clear()
 
 
+def test_root_and_health():
+    root = client.get("/")
+    assert root.status_code == 200
+    assert root.json()["message"] == "Task Tracker API is running"
+    assert client.get("/health").json() == {"status": "ok"}
+
+
 def test_create_task():
     payload = {
         "task_id": 1,
