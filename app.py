@@ -1,68 +1,69 @@
-"""FastAPI Task Tracker API."""
-
-from typing import Optional
-
-from fastapi import FastAPI, HTTPException
+from typing import List, Literal, Optional
+from fastapi import FastAPI, HTTPException, Query, status
 from pydantic import BaseModel
+import uvicorn
 
-app = FastAPI(title="Task Tracker API")
+app = FastAPI(title="Task Tracker API", description="In-memory Task Tracker built with FastAPI")
 
-TASKS: list[dict] = [
-    {"id": 1, "title": "Set up project structure", "status": "done", "priority": "high"},
-    {"id": 2, "title": "Implement task filtering", "status": "in_progress", "priority": "high"},
-    {"id": 3, "title": "Write API documentation", "status": "todo", "priority": "medium"},
-]
+TaskStatus = Literal["pending", "in_progress", "completed"]
 
 
-class TaskCreate(BaseModel):
+class Task(BaseModel):
+    task_id: int
     title: str
-    status: str = "todo"
-    priority: str = "medium"
+    description: str
+    status: TaskStatus
 
 
-def filter_tasks(
-    tasks: list[dict],
-    status: Optional[str] = None,
-    priority: Optional[str] = None,
-) -> list[dict]:
-    """Filter tasks by optional status and/or priority."""
-    results = tasks
+class TaskStatusUpdate(BaseModel):
+    status: TaskStatus
+
+
+# In-memory storage using a Python list
+tasks: List[Task] = []
+
+
+@app.post("/tasks", response_model=Task, status_code=status.HTTP_201_CREATED)
+def create_task(task: Task):
+    for existing_task in tasks:
+        if existing_task.task_id == task.task_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Task with task_id {task.task_id} already exists",
+            )
+    tasks.append(task)
+    return task
+
+
+@app.get("/tasks", response_model=List[Task])
+def list_tasks(status: Optional[TaskStatus] = Query(default=None, description="Filter tasks by status")):
     if status is not None:
-        results = [task for task in results if task.get("status") == status]
-    if priority is not None:
-        results = [task for task in results if task.get("priority") == priority]
-    return results
+        return [task for task in tasks if task.status == status]
+    return tasks
 
 
-@app.get("/")
-def read_root() -> dict[str, str]:
-    return {"message": "Task Tracker API"}
-
-
-@app.get("/tasks")
-def get_tasks(
-    status: Optional[str] = None,
-    priority: Optional[str] = None,
-) -> list[dict]:
-    return filter_tasks(TASKS, status=status, priority=priority)
-
-
-@app.get("/tasks/{task_id}")
-def get_task(task_id: int) -> dict:
-    for task in TASKS:
-        if task["id"] == task_id:
+@app.get("/tasks/{task_id}", response_model=Task)
+def get_task(task_id: int):
+    for task in tasks:
+        if task.task_id == task_id:
             return task
-    raise HTTPException(status_code=404, detail="Task not found")
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail=f"Task with task_id {task_id} not found",
+    )
 
 
-@app.post("/tasks", status_code=201)
-def create_task(task: TaskCreate) -> dict:
-    next_id = max((t["id"] for t in TASKS), default=0) + 1
-    new_task = {
-        "id": next_id,
-        "title": task.title,
-        "status": task.status,
-        "priority": task.priority,
-    }
-    TASKS.append(new_task)
-    return new_task
+@app.patch("/tasks/{task_id}/status", response_model=Task)
+def update_task_status(task_id: int, status_update: TaskStatusUpdate):
+    for task in tasks:
+        if task.task_id == task_id:
+            task.status = status_update.status
+            return task
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail=f"Task with task_id {task_id} not found",
+    )
+
+
+if __name__ == "__main__":
+    uvicorn.run("Q1:app", host="127.0.0.1", port=8000, reload=True)
